@@ -69,9 +69,10 @@ function startHole(i){
 }
 function updateHud(){
   const lf=document.querySelector('.loft');if(lf)lf.style.visibility=isPutt()?'hidden':'';
-  $('strokes').textContent='Hole '+hole.num+', shot '+(strokes+1);
+  const holed=state==='sinking'||state==='done';
+  $('strokes').textContent='Hole '+hole.num+(holed?', holed in '+strokes:', shot '+(strokes+1));
   const d=Math.round(Math.hypot(hole.pin.x-ball.x,hole.pin.y-ball.y)*hole.m);
-  $('info').textContent='Par '+hole.par+'. '+LIE_NAME[lieAt(ball.x,ball.y)]+', '+d+' m to the pin';
+  $('info').textContent=holed?scoreName()+' on this par '+hole.par:'Par '+hole.par+'. '+LIE_NAME[lieAt(ball.x,ball.y)]+', '+d+' m to the pin';
 }
 function toast(msg,ms){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),ms||2200)}
 
@@ -218,7 +219,7 @@ function step(dt){
   }
 }
 function sink(){const ace=strokes===1;burst('cup',hole.pin.x,hole.pin.y,.8);shake(ace?.6:.3);buzz(ace?[20,50,20,50,60]:[15,60,25]);
-  state='sinking';sinkT=0;ball.vx=ball.vy=ball.vz=0;ball.z=0;ball.air=false}
+  state='sinking';sinkT=0;ball.vx=ball.vy=ball.vz=0;ball.z=0;ball.air=false;updateHud()}
 
 const NAMES={'-3':'Albatross','-2':'Eagle','-1':'Birdie','0':'Par','1':'Bogey','2':'Double bogey'};
 const LINES={
@@ -227,25 +228,28 @@ const LINES={
   over:["The palms were cheering for you anyway. Tomorrow’s hole is waiting, and so is the beach.","A few extra swings, a few extra minutes in the sun. We’d call that a win."]
 };
 function scoreName(){const d=strokes-hole.par;return strokes===1?'Hole in one':(NAMES[String(d)]||('+'+d))}
-function showEnd(){emit('holed',{num:hole.num,strokes:strokes,best_m:strokes===1||!isFinite(closest)?0:Math.round(closest*10)/10});
+function showEnd(){$('toast').classList.remove('show');clearTimeout(toast._t);   // a "3 m from the pin" toast must not sit on the result card
+  emit('holed',{num:hole.num,strokes:strokes,best_m:strokes===1||!isFinite(closest)?0:Math.round(closest*10)/10});
   const diff=strokes-hole.par;$('endKicker').textContent='Hole '+hole.num+', par '+hole.par;$('endScore').textContent=strokes;$('endName').textContent=scoreName();
   const pool=diff<0?LINES.great:diff===0?LINES.par:LINES.over;$('endLine').textContent=pool[Math.floor(Math.random()*pool.length)];
   const other=(HOLES.indexOf(hole)+1)%HOLES.length;$('nextBtn').textContent='Play hole '+HOLES[other].num;$('nextBtn').dataset.hole=other;
   $('shareBtn').textContent='Share score';$('endOverlay').hidden=false;$('nextBtn').focus();
 }
-document.querySelectorAll('.holepick').forEach(b=>b.onclick=()=>{$('introOverlay').hidden=true;closeMap();startHole(+b.dataset.hole)});
 $('nextBtn').onclick=()=>{$('endOverlay').hidden=true;startHole(+$('nextBtn').dataset.hole)};
 $('againBtn').onclick=()=>{$('endOverlay').hidden=true;startHole(HOLES.indexOf(hole))};
 $('mapBtn').onclick=()=>{if(mapMode||look){mapMode=false;look=null}else{mapMode=true}syncMapBtn()};
 $('shareBtn').onclick=async()=>{
-  const text='I played Blue Bay hole '+hole.num+' in '+strokes+' ('+scoreName()+'). Beat me before Christmas.';
+  const url=/^https?:/.test(location.protocol)?' '+location.origin+location.pathname:'';
+  const text='I played hole '+hole.num+' at Blue Bay in '+strokes+' ('+scoreName()+'). Can you beat it?'+url;
   try{if(navigator.share){await navigator.share({text:text});return}await navigator.clipboard.writeText(text);$('shareBtn').textContent='Score copied'}catch(e){}
 };
 
 const MAPW=1374,MAPH=1145;
 const MARKS=window.BB_DATA.marks,CARD=window.BB_DATA.card,HCP=window.BB_DATA.hcp,TIPS=window.BB_DATA.tips;
-function genericTips(n){const h=HCP[n],lvl=h<=6?'one of the toughest holes out here':h<=12?'a fair test, right in the middle of the pack':'one of the more forgiving holes on the course';
- return["Hole "+n+", par "+CARD[n][0]+". Handicap "+h+" makes it "+lvl+".","I’m still walking this one with the greenkeepers. It’ll be playable soon. For now, try holes 1 to 4, 6 or 7."]}
+// Difficulty in plain words, from the scorecard handicap (1 = hardest hole on the course, 18 = easiest)
+function level(n){const h=HCP[n];return h<=6?'Hard':h<=12?'Medium':'Easy'}
+function genericTips(n){const lvl={Hard:'One of the toughest holes out here',Medium:'A fair test, right in the middle of the pack',Easy:'One of the more forgiving holes on the course'}[level(n)];
+ return["Hole "+n+", par "+CARD[n][0]+". "+lvl+".","I’m still walking this one with the greenkeepers. It’ll be playable soon. For now, try holes 1 to 4, 6 or 7."]}
 let dlg={lines:[],i:0,c:0,timer:null};
 function typeLine(){clearInterval(dlg.timer);const full=dlg.lines[dlg.i];dlg.c=0;$('dlgMore').hidden=true;if(window.Steffen)Steffen.say(full);
  if(reduceMotion){$('dlgText').textContent=full;lineDone();return}
@@ -262,8 +266,13 @@ Object.keys(MARKS).forEach(n=>{n=+n;const live=HOLES.some(h=>h.num===n);const b=
   b.addEventListener('focus',()=>{const w=mapEl.clientWidth,h=mapEl.clientHeight,x=MARKS[n][0]*mv.s+mv.x,y=MARKS[n][1]*mv.s+mv.y;
     if(x<40||y<90||x>w-40||y>h-40){mv.x+=w/2-x;mv.y+=h/2-y;mapApply()}});
   marksEl.appendChild(b);markBtns[n]=b});
+// The map opens centred on the playable holes, zoomed in on narrow screens but never so far that one falls off the edge.
 function mapFit(){const w=mapEl.clientWidth,h=mapEl.clientHeight;mv.min=Math.min(w/MAPW,h/MAPH);
-  const s=Math.max(mv.min,Math.min(w/MAPW*1.6,h/MAPH));mv.s=s;mv.x=(w-MAPW*s)/2;mv.y=(h-MAPH*s)/2;mapApply()}
+  const live=HOLES.map(x=>MARKS[x.num]).filter(Boolean),xs=live.map(m=>m[0]),ys=live.map(m=>m[1]);
+  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),pad=48,top=130;
+  const fit=Math.min((w-pad*2)/Math.max(x1-x0,1),(h-top-pad)/Math.max(y1-y0,1));
+  const s=Math.max(mv.min,Math.min(w/MAPW*1.6,h/MAPH,fit));mv.s=s;
+  mv.x=w/2-(x0+x1)/2*s;mv.y=top+(h-top-pad)/2-(y0+y1)/2*s;mapApply()}
 function mapClamp(){const w=mapEl.clientWidth,h=mapEl.clientHeight,mw=MAPW*mv.s,mh=MAPH*mv.s;
   mv.x=mw<=w?(w-mw)/2:Math.min(0,Math.max(w-mw,mv.x));mv.y=mh<=h?(h-mh)/2:Math.min(0,Math.max(h-mh,mv.y))}
 function mapApply(){mapClamp();layer.style.transform='translate('+mv.x+'px,'+mv.y+'px) scale('+mv.s+')';
@@ -279,7 +288,7 @@ function mUp(e){mp.delete(e.pointerId);if(mp.size)mPan={m:mmid(),d:mdist()}}
 mapEl.addEventListener('pointerup',mUp);mapEl.addEventListener('pointercancel',mUp);
 mapEl.addEventListener('wheel',e=>{e.preventDefault();const r=mapEl.getBoundingClientRect();mapZoom(e.deltaY<0?1.12:1/1.12,e.clientX-r.left,e.clientY-r.top)},{passive:false});
 function selectHole(n){selNum=n;for(const k in markBtns)markBtns[k].classList.toggle('sel',+k===n);const live=HOLES.some(h=>h.num===n);
-  $('sheetTitle').textContent='Hole '+n;$('statPar').textContent=CARD[n][0];$('statHcp').textContent=HCP[n];
+  $('sheetTitle').textContent='Hole '+n;$('statPar').textContent=CARD[n][0];$('statHcp').textContent=level(n);
   const pi=$('proImg');pi.style.animation='none';void pi.offsetWidth;pi.style.animation='';
   dlg.lines=(TIPS[n]||genericTips(n)).slice();if(live)dlg.lines.splice(1,0,windTip(n));dlg.i=0;
   $('sheetPlay').disabled=!live;$('sheetPlay').textContent=live?'Play':'Soon';$('sheet').hidden=false;typeLine()}
@@ -360,6 +369,13 @@ function draw(dt){
   tx=hole.w<=W/scale?hole.w/2:Math.min(Math.max(tx,halfW-ox),hole.w-halfW+ox);
   ty=hole.h<=H/scale?hole.h/2:Math.min(Math.max(ty,halfH-oy),hole.h-halfH+oy);
   const lerp=(reduceMotion||pan||look)?1:Math.min(dt*4,1);cam.x+=(tx-cam.x)*lerp;cam.y+=(ty-cam.y)*lerp;
+  // While aiming, the ball, its power ring and labels always stay on screen (clear of the HUD at the top and the
+  // buttons at the bottom), even while the zoom is still easing out. The pin may go off screen: the edge arrow shows it.
+  if(aim&&aim.p>0&&state==='ready'&&!window.BB.demoNoZoom){
+    const mx=Math.min(64,W*.2)/scale,mt=Math.min(140,H*.3)/scale,mb=Math.min(110,H*.25)/scale;
+    cam.x=Math.min(Math.max(cam.x,ball.x-halfW+mx),ball.x+halfW-mx);
+    cam.y=Math.min(Math.max(cam.y,ball.y-halfH+mb),ball.y+halfH-mt);
+  }
   camMoved=Math.abs(scale-s0)>scale*1e-4||Math.abs(cam.x-cx0)*scale>0.1||Math.abs(cam.y-cy0)*scale>0.1;
 
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=hole.bg;ctx.fillRect(0,0,W,H);

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Blue Bay Pin: Christmas golf</title>
+<title>Blue Bay Pin: holiday golf</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Outfit:wght@400;500&family=Pixelify+Sans:wght@500;600&display=swap" rel="stylesheet">
@@ -38,7 +38,7 @@
       <div class="holebar">
         <h2 id="sheetTitle">Hole 1</h2>
         <span class="stat"><small>PAR</small><b id="statPar">4</b></span>
-        <span class="stat"><small>HCP</small><b id="statHcp">11</b></span>
+        <span class="stat"><small>DIFFICULTY</small><b id="statHcp">Medium</b></span>
         <button class="btn primary" id="sheetPlay">Play this hole</button>
       </div>
       <button class="sheetclose" id="sheetClose" aria-label="Close">&times;</button>
@@ -47,19 +47,13 @@
 
   <div class="overlay" id="introOverlay">
     <div class="card intro" role="dialog" aria-modal="true" aria-labelledby="introTitle">
-      <p class="kicker">Blue Bay, Christmas challenge</p>
-      <h1 id="introTitle">Closest to the pin</h1>
-      <p>Pull back anywhere on the screen with one finger and let go. Use two fingers to move around the hole.</p>
-      <button class="btn primary" id="openMapBtn" style="margin:0 0 8px">Choose a hole on the course map</button>
-      <button class="btn ghost" id="howBtn" style="margin:0 0 8px">How to play, with Steffen</button>
-      <button class="btn ghost" id="lbMenuBtn" data-lb hidden style="margin:0 0 14px">Today’s leaderboard</button>
-      <p style="font-size:13px;color:var(--muted);margin:0 0 4px">Or jump straight in:</p>
-      <button class="holepick" data-hole="0"><span><b>Hole 1</b>The opener along the beach</span><span class="par">Par 4</span></button>
-      <button class="holepick" data-hole="1"><span><b>Hole 2</b>A long par 5 between the trees</span><span class="par">Par 5</span></button>
-      <button class="holepick" data-hole="2"><span><b>Hole 3</b>A short par 3 to a guarded green</span><span class="par">Par 3</span></button>
-      <button class="holepick" data-hole="3"><span><b>Hole 4</b>Thread the bunkers off the tee</span><span class="par">Par 4</span></button>
-      <button class="holepick" data-hole="4"><span><b>Hole 6</b>The signature carry over the waves</span><span class="par">Par 3</span></button>
-      <button class="holepick" data-hole="5"><span><b>Hole 7</b>Tree-lined all the way to the green</span><span class="par">Par 4</span></button>
+      <p class="kicker">Blue Bay holiday challenge</p>
+      <h1 id="introTitle">Fewest strokes wins</h1>
+      <p>Play six holes of the Blue Bay course in Curaçao. Everyone plays the same wind today.</p>
+      <p class="introctl">Pull back anywhere with one finger and let go. Two fingers move the view.</p>
+      <button class="btn primary" id="openMapBtn">Play today’s course</button>
+      <button class="btn ghost" id="howBtn">How to play, with Steffen</button>
+      <button class="btn ghost" id="lbMenuBtn" data-lb hidden>Today’s leaderboard</button>
     </div>
   </div>
 

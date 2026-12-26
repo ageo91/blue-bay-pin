@@ -1,6 +1,6 @@
 # Blue Bay Pin
 
-A Christmas golf game for Blue Bay Golf & Beach Resort. Players pick a hole on the course map,
+A holiday golf game for Blue Bay Golf & Beach Resort. Players pick a hole on the course map,
 get tips from golf pro Steffen Kefer, and play it shot by shot.
 
 ## Run it
