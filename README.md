@@ -14,11 +14,14 @@ open `http://<your-computer-ip>:8000`.
 ```
 index.html            Page markup: HUD, menu, course map, result card, tutorial
 css/style.css         All styles (brand colours are CSS variables at the top)
-js/data.js            Holes, course map markers, scorecard, handicaps, Steffen's tips
-js/game.js            Game engine: physics, camera, controls, course map, hole card
+js/data.js            Holes, course map markers, scorecard, handicaps, Steffen's targets and tips
+js/game.js            Game engine: physics, camera, controls, HUD, result card, course map, hole card
+js/scorecard.js       Today's scorecard: best score per hole on this device, drawn on the result card and menu
+js/share.js           Share picture (hole artwork, score, scorecard) for the phone's share sheet
+js/settings.js        Settings card: screen shake and confetti, vibration
 js/tutorial.js        Steffen's tutorial (first visit, or "How to play" in the menu)
 js/steffen.js         Animated Steffen: blinking, talking mouth, a pose per line
-js/leaderboard.js     Today's leaderboard: name form, auto-post, per-hole board
+js/leaderboard.js     Today's leaderboard: name form, auto-post, per-hole board, change name
 js/overlays.js        Modal cards: keeps keyboard focus inside the open card and returns it on close
 js/config.js          Leaderboard API address (empty = no leaderboard)
 worker/               Leaderboard API: Cloudflare Worker + D1 database
@@ -67,6 +70,9 @@ light for text there) and `--focus` for focus rings.
 Near the green the camera zooms in by itself: from 60 m out it eases closer so the ball and the pin fill
 the middle 60% of the screen, up to 2.5x the normal zoom at 15 m or less (`nearS` in `draw()` in
 `js/game.js`). While aiming it still pulls back if the landing spot needs more room.
+While aiming, the ball and its power ring always stay on screen, clear of the HUD and buttons; if the
+pin goes off screen, the edge arrow points to it. The course map opens framed on the playable holes, and
+slides when a hole is chosen so its marker is not hidden behind Steffen and the hole card.
 
 ## Game feel
 
@@ -111,6 +117,26 @@ npx wrangler d1 execute blue-bay-pin --remote --command "UPDATE players SET hidd
 
 Allowed sites are set in `ALLOWED_ORIGINS` in `worker/wrangler.toml`: add the launch domain there.
 Banned name words are in `worker/src/index.js`.
+
+The board shows medals for the top 3 and a "Steffen's target" row per hole (`BB_DATA.target` in
+`js/data.js`, par for now until Steffen sets his own). The API returns the top 50; if you posted today
+but sit lower, your own row is added below a gap from the rank your post returned. Players can change
+their name in Settings (the device token renames the same player, so today's scores stay).
+
+## Scorecard, result card and sharing
+
+`js/scorecard.js` keeps the best score per hole for today (Curaçao day, same as the wind and the board)
+in localStorage on this device. It is drawn on the result card and the menu; the map markers show your
+score and the map tip shows today's progress. The result card names every score (triple bogey and up),
+shows your best today, celebrates birdie or better with a banner and confetti, and Next goes to the next
+hole you have not played today. Share sends a picture built by `js/share.js` when the browser supports
+sharing files, otherwise the text, otherwise it copies the text. A page opened straight from a file
+(file://) cannot export its canvas, so there it shares text only.
+
+## Settings
+
+Menu > Settings: switch screen shake and confetti off (always off when the device asks for reduced
+motion), vibration on Android phones, and change the leaderboard name. Saved per device in localStorage.
 
 ## Tutorial
 

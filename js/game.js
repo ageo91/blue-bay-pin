@@ -120,7 +120,7 @@ function cancelAim(){if(!drag||drag.demo)return;const armed=drag.armed;drag=null
 let kb=null;
 function kbReady(){
   if(state!=='ready'||mapEl.classList.contains('open'))return false;
-  if(['introOverlay','endOverlay','lbOverlay'].some(id=>!$(id).hidden))return false;
+  if(['introOverlay','endOverlay','lbOverlay','setOverlay'].some(id=>!$(id).hidden))return false;
   const a=document.activeElement;return !a||a===document.body||a===cv;
 }
 function kbAim(){const len=CANCEL_R+kb.p*Math.min(W,H)*0.42;drag={sx:0,sy:0,cx:-Math.cos(kb.ang)*len,cy:-Math.sin(kb.ang)*len,kb:true,armed:true};$('hint').style.opacity=0}
@@ -257,7 +257,13 @@ function showEnd(){$('toast').classList.remove('show');clearTimeout(toast._t);  
   $('nextBtn').textContent='Play hole '+HOLES[other].num;$('nextBtn').dataset.hole=other;
   const win=diff<0;$('endOverlay').querySelector('.card').classList.toggle('win',win);
   $('shareBtn').textContent='Share';$('endOverlay').hidden=false;$('nextBtn').focus();if(win)confetti();
+  // Build the share picture once the card has settled, so Share can open the share sheet right away
+  const job={};shareJob=job;shareFile=null;
+  setTimeout(()=>{if(shareJob!==job||!window.BBShare)return;BBShare.make({num:hole.num,par:hole.par,strokes:strokes,name:scoreName(),img:hole.img,url:shareUrl()})
+    .then(f=>{if(shareJob===job)shareFile=f}).catch(()=>{})},700);
 }
+let shareFile=null,shareJob=null;
+function shareUrl(){return /^https?:/.test(location.protocol)?location.origin+location.pathname:''}
 // Birdie or better: a short confetti burst over the result card. Skipped with reduced motion or effects switched off.
 function confetti(){
   if(calm())return;const host=$('endOverlay'),cols=['#E8892B','#F4ECDD','#2563C9','#FFFFFF','#FFD27A'],card=host.querySelector('.card').getBoundingClientRect();
@@ -272,9 +278,8 @@ $('nextBtn').onclick=()=>{$('endOverlay').hidden=true;startHole(+$('nextBtn').da
 $('againBtn').onclick=()=>{$('endOverlay').hidden=true;startHole(HOLES.indexOf(hole))};
 $('mapBtn').onclick=()=>{if(mapMode||look){mapMode=false;look=null}else{mapMode=true}syncMapBtn()};
 $('shareBtn').onclick=async()=>{
-  const url=/^https?:/.test(location.protocol)?' '+location.origin+location.pathname:'';
-  const text='I played hole '+hole.num+' at Blue Bay in '+strokes+' ('+scoreName()+'). Can you beat it?'+url;
-  try{if(navigator.share){await navigator.share({text:text});return}await navigator.clipboard.writeText(text);$('shareBtn').textContent='Score copied'}catch(e){}
+  const url=shareUrl(),text='I played hole '+hole.num+' at Blue Bay in '+strokes+' ('+scoreName()+'). Can you beat it?'+(url?' '+url:'');
+  try{if(await BBShare.share(text,shareFile)==='copied')$('shareBtn').textContent='Copied'}catch(e){}   // closing the share sheet throws AbortError
 };
 
 const MAPW=1374,MAPH=1145;

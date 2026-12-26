@@ -56,6 +56,7 @@
       <button class="btn primary" id="openMapBtn">Play today’s course</button>
       <button class="btn ghost" id="howBtn">How to play, with Steffen</button>
       <button class="btn ghost" id="lbMenuBtn" data-lb hidden>Today’s leaderboard</button>
+      <button class="linkbtn" id="setBtn" type="button">Settings</button>
     </div>
   </div>
 
@@ -101,8 +102,29 @@
           <tbody id="lbList"></tbody>
         </table>
       </div>
-      <p class="note">Fewest strokes wins. Ties go to the shot that stopped closest to the pin. Everyone plays the same wind, and the board resets at midnight Curaçao time.</p>
+      <p class="note">Fewest strokes wins. Ties go to the shot that stopped closest to the pin. Everyone plays the same wind, and the board resets at midnight Curaçao time. Steffen’s target is the score to beat.</p>
       <button class="btn ghost" id="lbClose">Close</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="setOverlay" hidden>
+    <div class="card setcard" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+      <h2 id="setTitle">Settings</h2>
+      <div class="setrow"><span id="fxLabel">Screen shake and confetti</span><button class="switch" type="button" role="switch" aria-checked="true" aria-labelledby="fxLabel" data-pref="effects"></button></div>
+      <p class="setnote" id="fxNote" hidden>Your device is set to reduce motion, so these stay off.</p>
+      <div class="setrow" id="vibeRow" hidden><span id="vibeLabel">Vibration</span><button class="switch" type="button" role="switch" aria-checked="true" aria-labelledby="vibeLabel" data-pref="vibrate"></button></div>
+      <div class="setname" data-lb hidden>
+        <p class="setlabel">Your name on the leaderboard</p>
+        <p class="setcur" id="nameCur">You’ll pick one when you post your first score.</p>
+        <button class="btn ghost" id="nameEditBtn" type="button" hidden>Change name</button>
+        <form id="nameForm" class="lbjoin" novalidate hidden>
+          <label class="lblabel" for="nameNew">New name</label>
+          <div class="lbrow"><input id="nameNew" name="nickname" maxlength="16" autocomplete="nickname" autocapitalize="words" spellcheck="false" aria-describedby="nameHelp"><button class="btn ghost" type="submit">Save</button></div>
+          <p class="lbsmall" id="nameHelp">3 to 16 letters, numbers, spaces or _. Your scores today stay with you.</p>
+          <p class="lberr" id="nameErr" hidden></p>
+        </form>
+      </div>
+      <button class="btn primary" id="setClose" type="button">Done</button>
     </div>
   </div>
 
@@ -132,7 +154,9 @@
 <script src="js/config.js"></script>
 <script src="js/data.js"></script>
 <script src="js/steffen.js"></script>
+<script src="js/settings.js"></script>
 <script src="js/scorecard.js"></script>
+<script src="js/share.js"></script>
 <script src="js/game.js"></script>
 <script src="js/tutorial.js"></script>
 <script src="js/leaderboard.js"></script>
