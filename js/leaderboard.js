@@ -21,7 +21,11 @@ async function pickName(name){const j=await call('POST','/player',{name:name});
   if(j.token)try{localStorage.setItem(TOKEN,j.token)}catch(e){}
   me={name:j.name,tag:j.tag};return me}
 async function submit(s){return call('POST','/score',{hole:s.num,strokes:s.strokes,best_m:s.best_m})}
-async function board(num){return (await call('GET','/board?hole='+num)).rows}
+// Boards are cached for 20 s, so opening hole cards and the result card does not hit the API every time
+const cache={};
+async function board(num,fresh){const c=cache[num];if(!fresh&&c&&Date.now()-c.t<20000)return c.rows;
+  const rows=(await call('GET','/board?hole='+num)).rows;cache[num]={t:Date.now(),rows:rows};return rows}
+async function top(num,fresh){return (await board(num,fresh))[0]||null}
 
 function errText(e){const m=(e&&e.message)||'';
   if(/name_not_allowed/.test(m))return 'That name isn\u2019t allowed. Try another one.';
@@ -45,16 +49,23 @@ function showErr(msg,onField){const el=$('lbErr'),f=$('lbName');el.textContent=m
   else{f.removeAttribute('aria-invalid');f.setAttribute('aria-describedby','lbHelp')}
   if(msg&&!onField)el.setAttribute('role','alert');else el.removeAttribute('role')}
 async function post(){
-  const s=pending;if(!s)return;showErr('');$('lbResult').hidden=true;
+  const s=pending,my=seq;if(!s)return;showErr('');$('lbResult').hidden=true;
   try{const r=await submit(s);pending=null;showResult(r,s)}
   catch(e){showErr(errText(e),false)}
+  showTop(s.num,my);
 }
+// Under the result: who has today's best score on this hole (after our own score is in)
+let seq=0;
+async function showTop(num,mine){const el=$('lbTop');
+  try{const t=await top(num,true);if(mine!==seq||!t)return;
+    el.textContent=t.is_me?'You have today’s best score on hole '+num+'.':'Today’s best on hole '+num+': '+t.strokes+(t.strokes===1?' stroke':' strokes')+', by '+who(t)+'.';el.hidden=false}
+  catch(e){}}
 
 // End of a hole: post straight away if the player already has a name, otherwise offer the name form.
 addEventListener('bb:holed',e=>{
-  const d=e.detail||{};pending={num:d.num,strokes:d.strokes,best_m:d.best_m};
-  $('lbBox').hidden=false;$('lbResult').hidden=true;showErr('');
-  if(me){$('lbJoin').hidden=true;post()}else{$('lbJoin').hidden=false}
+  const d=e.detail||{};pending={num:d.num,strokes:d.strokes,best_m:d.best_m};seq++;
+  $('lbBox').hidden=false;$('lbResult').hidden=true;$('lbTop').hidden=true;showErr('');
+  if(me){$('lbJoin').hidden=true;post()}else{$('lbJoin').hidden=false;showTop(d.num,seq)}
 });
 $('lbJoin').addEventListener('submit',async e=>{
   e.preventDefault();const name=$('lbName').value.trim().replace(/\s+/g,' ');
@@ -78,7 +89,7 @@ async function show(num){
   const list=$('lbList');list.textContent='';
   const msg=t=>{const tr=document.createElement('tr'),td=cell('lbempty',t);td.colSpan=4;tr.appendChild(td);list.appendChild(tr)};
   msg('Loading…');
-  let rows;try{rows=await board(num)}catch(e){list.textContent='';msg(errText(e));return}
+  let rows;try{rows=await board(num,true)}catch(e){list.textContent='';msg(errText(e));return}
   if(shown!==num)return;list.textContent='';
   if(!rows.length){msg('No scores yet today on hole '+num+'. Finish the hole to post the first one.');return}
   rows.forEach(r=>{const tr=document.createElement('tr');if(r.is_me)tr.className='me';
@@ -92,5 +103,6 @@ $('lbMenuBtn').onclick=()=>open();
 $('lbClose').onclick=()=>{$('lbOverlay').hidden=true};
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('lbOverlay').hidden)$('lbOverlay').hidden=true});
 
+window.BBBoard={top:top};   // js/game.js: today's best on the hole card
 loadMe().catch(()=>{});
 })();

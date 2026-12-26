@@ -21,10 +21,11 @@ function lieAt(x,y){const mx=Math.floor(x/4),my=Math.floor(y/4);if(mx<0||my<0||m
 function emit(name,detail){window.dispatchEvent(new CustomEvent('bb:'+name,{detail:detail}))}
 // Game feel: short effects that confirm what just happened (strike, landing, penalty, holed). They never block input.
 // Visual ones are skipped with reduced motion; haptics only fire on phones that support navigator.vibrate (Android).
-function buzz(p){if(navigator.vibrate)try{navigator.vibrate(p)}catch(e){}}
-function burst(type,x,y,dur){if(reduceMotion)return;fx.push({type:type,x:x,y:y,t:0,dur:dur||.45,a0:Math.random()*6.28});wake()}
-function shake(a){if(!reduceMotion){trauma=Math.min(1,trauma+a);wake()}}   // shake = trauma², so small events barely move the view
-function punchHud(){const p=document.querySelector('.hud .pill');if(reduceMotion||!p||!p.animate)return;
+function buzz(p){if(navigator.vibrate&&!(window.BBPrefs&&!BBPrefs.get('vibrate')))try{navigator.vibrate(p)}catch(e){}}
+function calm(){return reduceMotion||!!(window.BBPrefs&&!BBPrefs.get('effects'))}
+function burst(type,x,y,dur){if(calm())return;fx.push({type:type,x:x,y:y,t:0,dur:dur||.45,a0:Math.random()*6.28});wake()}
+function shake(a){if(!calm()){trauma=Math.min(1,trauma+a);wake()}}   // shake = trauma², so small events barely move the view
+function punchHud(){const p=document.querySelector('.hud .pill');if(calm()||!p||!p.animate)return;
   p.animate([{transform:'scale(1.08)'},{transform:'scale(1)'}],{duration:220,easing:'cubic-bezier(.2,.9,.3,1.4)'})}
 const SNOW=false; // falling snow, switched off for now
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -36,7 +37,7 @@ let wind={ax:0,ay:0,kmh:0},ball,strokes=0,state='intro',last,drag=null,look=null
 
 // Wind is the same for every player: seeded by the hole and today's date in Curacao (UTC-4).
 // Inland holes get 10-20 km/h, holes on the sea up to ~38 km/h. Later the backend can hand out this seed.
-function dayKey(){return new Date(Date.now()-4*3600e3).toISOString().slice(0,10)}
+const CARDS=window.BBCard,dayKey=CARDS.dayKey;   // js/scorecard.js: today's best per hole, score names
 function seeded(str){let h=2166136261;for(let i=0;i<str.length;i++)h=Math.imul(h^str.charCodeAt(i),16777619);
   return function(){h=Math.imul(h^(h>>>15),h|1);h^=h+Math.imul(h^(h>>>7),h|61);return((h^(h>>>14))>>>0)/4294967296}}
 function dailyWind(num){const r=seeded('bb-wind/'+dayKey()+'/'+num),ex=window.BB_DATA.exposure[num]||0;
@@ -46,7 +47,14 @@ function windRead(num){const h=HOLES.find(x=>x.num===num),w=dailyWind(num);if(!h
   const dx=h.pin.x-h.tee.x,dy=h.pin.y-h.tee.y,l=Math.hypot(dx,dy),cw=Math.cos(w.wa),sw=Math.sin(w.wa);
   const along=(cw*dx+sw*dy)/l,side=(cw*-dy+sw*dx)/l;
   const push=Math.abs(side)>0.4?(side>0?'right':'left'):null,head=along<-0.4,tail=along>0.4;
-  return{kmh:w.kmh,push:push,head:head,tail:tail,coast:(window.BB_DATA.exposure[num]||0)>=0.7}}
+  return{kmh:w.kmh,push:push,head:head,tail:tail,along:along,side:side,coast:(window.BB_DATA.exposure[num]||0)>=0.7}}
+// "Into you, pushes left": how the wind meets a shot. along: +1 straight behind, -1 straight at you. side: +1 from the left (pushes right).
+function windWords(along,side){const p=[];if(along<-0.4)p.push('into you');if(along>0.4)p.push('behind you');if(Math.abs(side)>0.4)p.push('pushes '+(side>0?'right':'left'));
+  const t=p.join(', ');return t.charAt(0).toUpperCase()+t.slice(1)}
+// The same for the shot in front of the player now: from the ball to the pin. Putts roll, so the wind leaves them alone.
+function windNow(){if(!wind.kmh)return '';if(isPutt())return 'No effect on putts';
+  const dx=hole.pin.x-ball.x,dy=hole.pin.y-ball.y,l=Math.hypot(dx,dy)||1,cw=Math.cos(wind.wa),sw=Math.sin(wind.wa);
+  return windWords((cw*dx+sw*dy)/l,(cw*-dy+sw*dx)/l)}
 function windShort(r){const parts=[];if(r.head)parts.push('into your face');if(r.tail)parts.push('behind you');if(r.push)parts.push('pushing the ball '+r.push);
   return 'Wind '+r.kmh+' km/h, '+(parts.join(' and ')||'swirling')+'.'}
 function windTip(num){const r=windRead(num);if(!r)return null;
@@ -73,7 +81,10 @@ function updateHud(){
   $('strokes').textContent='Hole '+hole.num+(holed?', holed in '+strokes:', shot '+(strokes+1));
   const d=Math.round(Math.hypot(hole.pin.x-ball.x,hole.pin.y-ball.y)*hole.m);
   $('info').textContent=holed?scoreName()+' on this par '+hole.par:'Par '+hole.par+'. '+LIE_NAME[lieAt(ball.x,ball.y)]+', '+d+' m to the pin';
+  $('windRel').textContent=windNow();updateToday();
 }
+function updateToday(){const t=CARDS.totals(),el=$('today');el.hidden=!t.played;
+  if(t.played)el.textContent='Today: '+CARDS.parWords(t.toPar)+' after '+t.played+(t.played===1?' hole':' holes')}
 function toast(msg,ms){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),ms||2200)}
 
 // TS: the reader's browser text size relative to 16px, so text drawn on the canvas grows with it (never shrinks).
@@ -221,19 +232,41 @@ function step(dt){
 function sink(){const ace=strokes===1;burst('cup',hole.pin.x,hole.pin.y,.8);shake(ace?.6:.3);buzz(ace?[20,50,20,50,60]:[15,60,25]);
   state='sinking';sinkT=0;ball.vx=ball.vy=ball.vz=0;ball.z=0;ball.air=false;updateHud()}
 
-const NAMES={'-3':'Albatross','-2':'Eagle','-1':'Birdie','0':'Par','1':'Bogey','2':'Double bogey'};
 const LINES={
   great:["That one went in like it had a dinner reservation. Back home it\u2019s probably grey and cold, just saying.","Even the palms stopped swaying to watch. Somewhere in Rotterdam, someone is scraping ice off a windscreen."],
   par:["Solid, steady, sunny. That’s more than you can say for the weather back home.","Par in 28 degrees. Your colleagues in the office would like a word."],
   over:["The palms were cheering for you anyway. Tomorrow’s hole is waiting, and so is the beach.","A few extra swings, a few extra minutes in the sun. We’d call that a win."]
 };
-function scoreName(){const d=strokes-hole.par;return strokes===1?'Hole in one':(NAMES[String(d)]||('+'+d))}
+function scoreName(){return CARDS.scoreName(strokes,hole.par)}
 function showEnd(){$('toast').classList.remove('show');clearTimeout(toast._t);   // a "3 m from the pin" toast must not sit on the result card
-  emit('holed',{num:hole.num,strokes:strokes,best_m:strokes===1||!isFinite(closest)?0:Math.round(closest*10)/10});
-  const diff=strokes-hole.par;$('endKicker').textContent='Hole '+hole.num+', par '+hole.par;$('endScore').textContent=strokes;$('endName').textContent=scoreName();
+  emit('holed',{num:hole.num,strokes:strokes,best_m:strokes===1||!isFinite(closest)?0:Math.round(closest*10)/10});   // js/scorecard.js records it first
+  const diff=strokes-hole.par,res=CARDS.last;$('endKicker').textContent='Hole '+hole.num+', par '+hole.par;$('endScore').textContent=strokes;$('endName').textContent=scoreName();
+  const ctx=[];
+  if(res&&res.num===hole.num){
+    if(res.prev&&strokes<res.prev)ctx.push('New best today on this hole, down from '+res.prev+'.');
+    else if(res.prev===strokes)ctx.push('Same as your best today on this hole.');
+    else if(res.prev)ctx.push('Your best today on this hole is still '+res.prev+'.');
+    if(res.roundDone){const t=CARDS.totals();ctx.push('You’ve played all '+t.holes+' holes today: '+t.strokes+' strokes, '+CARDS.parWords(t.toPar)+'.')}
+  }
+  $('endCtx').textContent=ctx.join(' ');$('endCtx').hidden=!ctx.length;
   const pool=diff<0?LINES.great:diff===0?LINES.par:LINES.over;$('endLine').textContent=pool[Math.floor(Math.random()*pool.length)];
-  const other=(HOLES.indexOf(hole)+1)%HOLES.length;$('nextBtn').textContent='Play hole '+HOLES[other].num;$('nextBtn').dataset.hole=other;
-  $('shareBtn').textContent='Share score';$('endOverlay').hidden=false;$('nextBtn').focus();
+  CARDS.render($('endCard'),{current:hole.num});
+  // Next: the next hole not played yet today, otherwise simply the next one
+  const i0=HOLES.indexOf(hole);let other=(i0+1)%HOLES.length;
+  for(let k=1;k<HOLES.length;k++){const j=(i0+k)%HOLES.length;if(!CARDS.best(HOLES[j].num)){other=j;break}}
+  $('nextBtn').textContent='Play hole '+HOLES[other].num;$('nextBtn').dataset.hole=other;
+  const win=diff<0;$('endOverlay').querySelector('.card').classList.toggle('win',win);
+  $('shareBtn').textContent='Share';$('endOverlay').hidden=false;$('nextBtn').focus();if(win)confetti();
+}
+// Birdie or better: a short confetti burst over the result card. Skipped with reduced motion or effects switched off.
+function confetti(){
+  if(calm())return;const host=$('endOverlay'),cols=['#E8892B','#F4ECDD','#2563C9','#FFFFFF','#FFD27A'],card=host.querySelector('.card').getBoundingClientRect();
+  for(let i=0;i<46;i++){const c=document.createElement('i');c.className='confetto';c.style.background=cols[i%cols.length];
+    c.style.left=(card.left+card.width/2+(Math.random()-.5)*80)+'px';c.style.top=(card.top+60)+'px';host.appendChild(c);
+    const a=-Math.PI/2+(Math.random()-.5)*2.4,v=160+Math.random()*240,dx=Math.cos(a)*v,dy=Math.sin(a)*v,r=(Math.random()-.5)*720;
+    const an=c.animate([{transform:'translate(0,0) rotate(0deg)',opacity:1},{transform:'translate('+dx+'px,'+dy+'px) rotate('+r+'deg)',opacity:1,offset:.4},
+      {transform:'translate('+dx*1.4+'px,'+(dy+560)+'px) rotate('+r*2+'deg)',opacity:0}],{duration:1500+Math.random()*800,easing:'cubic-bezier(.2,.7,.4,1)'});
+    an.onfinish=()=>c.remove()}
 }
 $('nextBtn').onclick=()=>{$('endOverlay').hidden=true;startHole(+$('nextBtn').dataset.hole)};
 $('againBtn').onclick=()=>{$('endOverlay').hidden=true;startHole(HOLES.indexOf(hole))};
@@ -282,25 +315,56 @@ function mmid(){let x=0,y=0;mp.forEach(p=>{x+=p.x;y+=p.y});const r=mapEl.getBoun
 function mdist(){const a=[...mp.values()];return a.length<2?0:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}
 mapEl.addEventListener('pointerdown',e=>{if(e.target.closest('.sheet,.maphead'))return;mp.set(e.pointerId,{x:e.clientX,y:e.clientY});if(mp.size===1)mMoved=0;mPan={m:mmid(),d:mdist()}});
 mapEl.addEventListener('pointermove',e=>{if(!mp.has(e.pointerId))return;mp.set(e.pointerId,{x:e.clientX,y:e.clientY});const m=mmid(),d=mdist();
-  mMoved+=Math.hypot(m.x-mPan.m.x,m.y-mPan.m.y);mv.x+=m.x-mPan.m.x;mv.y+=m.y-mPan.m.y;
+  mMoved+=Math.hypot(m.x-mPan.m.x,m.y-mPan.m.y);if(mMoved>8)mapHome=null;mv.x+=m.x-mPan.m.x;mv.y+=m.y-mPan.m.y;
   if(mp.size>=2&&mPan.d>0&&d>0){mMoved+=10;mapZoom(d/mPan.d,m.x,m.y)}else mapApply();mPan={m:m,d:d}});
 function mUp(e){mp.delete(e.pointerId);if(mp.size)mPan={m:mmid(),d:mdist()}}
 mapEl.addEventListener('pointerup',mUp);mapEl.addEventListener('pointercancel',mUp);
-mapEl.addEventListener('wheel',e=>{e.preventDefault();const r=mapEl.getBoundingClientRect();mapZoom(e.deltaY<0?1.12:1/1.12,e.clientX-r.left,e.clientY-r.top)},{passive:false});
+mapEl.addEventListener('wheel',e=>{e.preventDefault();mapHome=null;const r=mapEl.getBoundingClientRect();mapZoom(e.deltaY<0?1.12:1/1.12,e.clientX-r.left,e.clientY-r.top)},{passive:false});
 function selectHole(n){selNum=n;for(const k in markBtns)markBtns[k].classList.toggle('sel',+k===n);const live=HOLES.some(h=>h.num===n);
-  $('sheetTitle').textContent='Hole '+n;$('statPar').textContent=CARD[n][0];$('statHcp').textContent=level(n);
+  $('sheetTitle').textContent='Hole '+n;$('sheetMeta').textContent='Par '+CARD[n][0]+' · '+Math.round(CARD[n][1]*0.9144)+' m · '+level(n);holeChips(n,live);
   const pi=$('proImg');pi.style.animation='none';void pi.offsetWidth;pi.style.animation='';
   dlg.lines=(TIPS[n]||genericTips(n)).slice();if(live)dlg.lines.splice(1,0,windTip(n));dlg.i=0;
-  $('sheetPlay').disabled=!live;$('sheetPlay').textContent=live?'Play':'Soon';$('sheet').hidden=false;typeLine()}
-function openMap(){state='intro';$('introOverlay').hidden=true;$('endOverlay').hidden=true;$('sheet').hidden=true;mapEl.classList.add('open');mapFit();
+  $('sheetPlay').disabled=!live;$('sheetPlay').textContent=live?'Play':'Soon';$('sheet').hidden=false;typeLine();revealMark(n)}
+// The hole card and Steffen cover the lower part of the map: slide the map so the chosen hole stays in sight beside
+// them, and slide it back when the card closes (unless the player has moved the map in the meantime).
+let mapHome=null;
+function glideTo(x,y){const x0=mv.x,y0=mv.y;mv.x=x;mv.y=y;mapClamp();if(Math.abs(mv.x-x0)<1&&Math.abs(mv.y-y0)<1)return;
+  mapEl.classList.add('glide');mapApply();clearTimeout(glideTo.t);glideTo.t=setTimeout(()=>mapEl.classList.remove('glide'),400)}
+function revealMark(n){const pr=$('proImg').getBoundingClientRect(),sh=$('sheet').querySelector('.dlg').getBoundingClientRect(),mr=mapEl.getBoundingClientRect();
+  const x=MARKS[n][0]*mv.s+mv.x,y=MARKS[n][1]*mv.s+mv.y,m=36,top=150,bottom=sh.top-mr.top-m;
+  const dy=y>bottom?bottom-y:y<top?top-y:0,ny=y+dy;
+  const right=ny>pr.top-mr.top-m&&pr.width?Math.max(pr.left-mr.left-m,m*2):mr.width-m,dx=x<m?m-x:x>right?right-x:0;
+  if(!dx&&!dy)return;if(!mapHome)mapHome={x:mv.x,y:mv.y};glideTo(mv.x+dx,mv.y+dy)}
+function mapBack(){if(mapHome)glideTo(mapHome.x,mapHome.y);mapHome=null}
+function chip(label,value,sub){const li=document.createElement('li'),a=document.createElement('small'),b=document.createElement('b'),c=document.createElement('span');
+  a.textContent=label;b.textContent=value;c.textContent=sub;li.append(a,b,c);return li}
+function holeChips(n,live){const ul=$('sheetChips');ul.textContent='';ul.hidden=!live;if(!live)return;
+  const r=windRead(n),b=CARDS.best(n),par=CARD[n][0];
+  ul.append(chip('Wind today',r.kmh+' km/h',windWords(r.along,r.side)),chip('Your best',b||'–',b?CARDS.scoreName(b,par):'Not played today'));
+  if(window.BBBoard){const li=chip('Today’s best','…','Leaderboard');ul.append(li);const v=li.querySelector('b'),t=li.querySelector('span');
+    BBBoard.top(n).then(top=>{if(selNum!==n)return;v.textContent=top?top.strokes:'–';t.textContent=top?(top.is_me?'That’s you':top.name):'No scores yet'})
+      .catch(()=>{if(selNum===n){v.textContent='–';t.textContent='Offline'}})}
+}
+// Progress on the menu, the map tip and the hole markers, refreshed whenever a hole is finished
+function refreshProgress(){const t=CARDS.totals(),ic=$('introCard');
+  ic.hidden=!t.played;if(t.played)CARDS.render(ic);
+  $('mapTip').textContent=t.played?t.played+' of '+t.holes+' played today, '+CARDS.parWords(t.toPar):'Tap a blue hole to play';
+  HOLES.forEach(h=>{const b=markBtns[h.num],s=CARDS.best(h.num);if(!b)return;let g=b.querySelector('.badge');
+    b.setAttribute('aria-label','Hole '+h.num+(s?', your best today '+s:''));
+    if(!s){if(g)g.remove();return}
+    if(!g){g=document.createElement('span');g.className='badge';g.setAttribute('aria-hidden','true');b.appendChild(g)}
+    g.textContent=s;g.classList.toggle('under',s<h.par)});
+  updateToday()}
+addEventListener('bb:card',refreshProgress);
+function openMap(){refreshProgress();mapHome=null;state='intro';$('introOverlay').hidden=true;$('endOverlay').hidden=true;$('sheet').hidden=true;mapEl.classList.add('open');mapFit();
   for(const k in markBtns)markBtns[k].classList.remove('sel')}
 function closeMap(){mapEl.classList.remove('open');wake();clearInterval(dlg.timer);dlg.timer=null}
-$('sheetClose').onclick=()=>{$('sheet').hidden=true;clearInterval(dlg.timer);dlg.timer=null;for(const k in markBtns)markBtns[k].classList.remove('sel')};
+$('sheetClose').onclick=()=>{mapBack();$('sheet').hidden=true;clearInterval(dlg.timer);dlg.timer=null;for(const k in markBtns)markBtns[k].classList.remove('sel')};
 $('sheetPlay').onclick=()=>{const i=HOLES.findIndex(h=>h.num===selNum);if(i<0)return;closeMap();startHole(i)};
 $('openMapBtn').onclick=openMap;$('endMapBtn').onclick=openMap;$('courseBtn').onclick=openMap;
 document.querySelectorAll('.loft button').forEach(b=>b.onclick=()=>{loft=+b.dataset.loft;wake();document.querySelectorAll('.loft button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
 // Menu from the map: keep the course map behind the menu instead of jumping to a hole.
-$('mapMenuBtn').onclick=()=>{$('sheet').hidden=true;clearInterval(dlg.timer);dlg.timer=null;for(const k in markBtns)markBtns[k].classList.remove('sel');$('introOverlay').hidden=false};
+$('mapMenuBtn').onclick=()=>{refreshProgress();$('sheet').hidden=true;clearInterval(dlg.timer);dlg.timer=null;for(const k in markBtns)markBtns[k].classList.remove('sel');$('introOverlay').hidden=false};
 addEventListener('resize',()=>{if(mapEl.classList.contains('open'))mapApply()});
 
 function w2s(x,y){return[(x-cam.x)*scale+W/2,(y-cam.y)*scale+H/2]}
@@ -477,5 +541,5 @@ function loop(now){
 }
 ['pointerdown','pointermove','pointerup','pointercancel'].forEach(t=>cv.addEventListener(t,()=>wake()));
 if(document.fonts)document.fonts.ready.then(()=>wake());
-ball={x:hole.tee.x,y:hole.tee.y,vx:0,vy:0,vz:0,z:0,air:false,scale:1};cam.x=ball.x;cam.y=ball.y;loadImg(hole);resize();updateHud();wake();
+ball={x:hole.tee.x,y:hole.tee.y,vx:0,vy:0,vz:0,z:0,air:false,scale:1};cam.x=ball.x;cam.y=ball.y;loadImg(hole);resize();updateHud();refreshProgress();wake();
 })();

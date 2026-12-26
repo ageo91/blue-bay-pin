@@ -12,8 +12,8 @@
 <body>
 <div id="game">
   <canvas id="c" tabindex="0" aria-label="Golf hole seen from above. Pull back anywhere to shoot, use two fingers or scroll to look around. With a keyboard: arrow keys aim and set power, Space shoots, Escape cancels."></canvas>
-  <div class="hud"><div class="pill"><b id="strokes">Shot 1</b><span id="info"></span></div></div>
-  <div class="pill windpill" aria-live="polite"><svg viewBox="0 0 24 24" id="windArrow" aria-hidden="true"><path d="M12 2 L19 12 L14 12 L14 22 L10 22 L10 12 L5 12 Z" fill="currentColor"/></svg><span><b id="windSpeed">0</b>km/h wind</span></div>
+  <div class="hud"><div class="pill"><b id="strokes">Shot 1</b><span id="info"></span><span class="today" id="today" hidden></span></div></div>
+  <div class="pill windpill" aria-live="polite"><svg viewBox="0 0 24 24" id="windArrow" aria-hidden="true"><path d="M12 2 L19 12 L14 12 L14 22 L10 22 L10 12 L5 12 Z" fill="currentColor"/></svg><span><b><span id="windSpeed">0</span><small> km/h</small></b><span class="windrel" id="windRel">wind</span></span></div>
   <button class="mapbtn" id="mapBtn" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg><span id="mapLabel">See the hole</span></button>
   <div class="loft" role="group" aria-label="Shot height">
     <button data-loft="2" aria-pressed="false"><svg viewBox="0 0 26 16" aria-hidden="true"><path d="M2 15 Q13 -9 24 15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="2.5 2.5"/></svg>High</button>
@@ -27,7 +27,7 @@
   <div id="courseMap" aria-label="Blue Bay course map. Drag to move, pinch or scroll to zoom, tap a hole number.">
     <div id="mapLayer"><img alt="" src="assets/course-map.webp" decoding="async"></div>
     <div id="marks"></div>
-    <div class="maphead"><div class="brand"><img class="maplogo" alt="Blue Bay Curaçao Golf &amp; Beach Resort" src="assets/blue-bay-logo.webp"><div class="pill maptip">Tap a blue hole to play</div></div><button id="mapMenuBtn">Menu</button></div>
+    <div class="maphead"><div class="brand"><img class="maplogo" alt="Blue Bay Curaçao Golf &amp; Beach Resort" src="assets/blue-bay-logo.webp"><div class="pill maptip" id="mapTip">Tap a blue hole to play</div></div><button id="mapMenuBtn">Menu</button></div>
     <div class="sheet" id="sheet" hidden>
       <canvas class="proimg" id="proImg" data-steffen role="img" aria-label="Steffen Kefer, Blue Bay golf pro"></canvas>
       <div class="dlg" id="dlg" role="button" tabindex="0" aria-label="Next tip">
@@ -36,10 +36,11 @@
         <span class="more" id="dlgMore" aria-hidden="true"></span>
       </div>
       <div class="holebar">
-        <h2 id="sheetTitle">Hole 1</h2>
-        <span class="stat"><small>PAR</small><b id="statPar">4</b></span>
-        <span class="stat"><small>DIFFICULTY</small><b id="statHcp">Medium</b></span>
-        <button class="btn primary" id="sheetPlay">Play this hole</button>
+        <div class="hbtop">
+          <div class="hbtitle"><h2 id="sheetTitle">Hole 1</h2><p class="hbmeta" id="sheetMeta">Par 4</p></div>
+          <button class="btn primary" id="sheetPlay">Play</button>
+        </div>
+        <ul class="chips" id="sheetChips"></ul>
       </div>
       <button class="sheetclose" id="sheetClose" aria-label="Close">&times;</button>
     </div>
@@ -51,6 +52,7 @@
       <h1 id="introTitle">Fewest strokes wins</h1>
       <p>Play six holes of the Blue Bay course in Curaçao. Everyone plays the same wind today.</p>
       <p class="introctl">Pull back anywhere with one finger and let go. Two fingers move the view.</p>
+      <div class="scwrap" id="introCard" hidden></div>
       <button class="btn primary" id="openMapBtn">Play today’s course</button>
       <button class="btn ghost" id="howBtn">How to play, with Steffen</button>
       <button class="btn ghost" id="lbMenuBtn" data-lb hidden>Today’s leaderboard</button>
@@ -58,16 +60,14 @@
   </div>
 
   <div class="overlay" id="endOverlay" hidden>
-    <div class="card" role="dialog" aria-modal="true" aria-labelledby="endKicker endName">
+    <div class="card endcard" role="dialog" aria-modal="true" aria-labelledby="endKicker endName">
       <p class="kicker" id="endKicker"></p>
       <p class="score" id="endScore">4</p>
       <p class="name" id="endName">Par</p>
+      <p class="ctx" id="endCtx" hidden></p>
       <p class="line" id="endLine"></p>
+      <div class="scwrap" id="endCard"></div>
       <button class="btn primary" id="nextBtn">Play hole 7</button>
-      <div class="endacts">
-        <button class="btn ghost" id="againBtn">Play again</button>
-        <button class="btn ghost" id="endMapBtn">Course map</button>
-      </div>
       <div class="lb" id="lbBox" hidden>
         <form id="lbJoin" class="lbjoin" novalidate hidden>
           <p class="lbhead">Put your score on today’s leaderboard</p>
@@ -77,10 +77,13 @@
         </form>
         <p class="lbresult" id="lbResult" role="status" hidden></p>
         <p class="lberr" id="lbErr" hidden></p>
+        <p class="lbtop" id="lbTop" hidden></p>
+        <button class="linkbtn" id="lbOpenBtn" type="button" data-lb hidden>See today’s board</button>
       </div>
       <div class="endacts">
-        <button class="btn ghost" id="lbOpenBtn" type="button" data-lb hidden>Leaderboard</button>
-        <button class="btn ghost" id="shareBtn">Share score</button>
+        <button class="btn quiet" id="againBtn">Play again</button>
+        <button class="btn quiet" id="endMapBtn">Course map</button>
+        <button class="btn quiet" id="shareBtn">Share</button>
       </div>
       <a class="endlink" href="https://bluebay-curacao.com/holidays/" target="_blank" rel="noopener">See Blue Bay holiday events<span class="sr"> (opens in a new tab)</span></a>
     </div>
@@ -129,6 +132,7 @@
 <script src="js/config.js"></script>
 <script src="js/data.js"></script>
 <script src="js/steffen.js"></script>
+<script src="js/scorecard.js"></script>
 <script src="js/game.js"></script>
 <script src="js/tutorial.js"></script>
 <script src="js/leaderboard.js"></script>
